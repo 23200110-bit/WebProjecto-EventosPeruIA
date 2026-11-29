@@ -8,5 +8,5 @@ namespace EventosPeruIA.CORE.Core.Interfaces.Services;
 
 public interface ICheckInService
 {
-	Task<ValidateCheckInResponseDTO> ValidateTicketAsync(ValidateCheckInRequestDTO request, CancellationToken ct = default);
+	Task<ValidateCheckInResponseDTO> ValidateTicketAsync(ValidateCheckInRequestDTO request, int validadoPorId, bool isAdmin, CancellationToken ct = default);
 }
