@@ -43,4 +43,12 @@ public class CheckInRepository : ICheckInRepository
 		await _context.Checkins.AddAsync(checkIn);
 		return await _context.SaveChangesAsync() > 0;
 	}
+
+	public async Task<int?> GetEventOrganizerIdAsync(int eventId)
+	{
+		return await _context.Eventos
+			.Where(e => e.EventoId == eventId)
+			.Select(e => e.OrganizadorId)
+			.FirstOrDefaultAsync();
+	}
 }

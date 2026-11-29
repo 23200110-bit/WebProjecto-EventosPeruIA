@@ -9,6 +9,7 @@ namespace EventosPeruIA.CORE.Core.Interfaces.Repositories
 	{
 		Task<Entradas?> GetTicketByCodeOrUuidAsync(int eventId, string ticketCode);
 		Task<bool> RegisterCheckInAsync(Checkins checkIn);
+		Task<int?> GetEventOrganizerIdAsync(int eventId);
 
 	}
 }
