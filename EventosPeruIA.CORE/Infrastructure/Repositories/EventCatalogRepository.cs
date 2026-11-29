@@ -32,12 +32,17 @@ public class EventCatalogRepository:IEventCatalogRepository
         var query=context.Eventos.AsNoTracking().Where(e=>e.Estado=="Publicado" && e.EstadoModeracion=="Aprobado" && e.Organizador.Estado=="Activo" && e.FechaInicio>now);
         if(!string.IsNullOrWhiteSpace(request.Query))
         {
-            var term=request.Query.ToLowerInvariant();
-            query=query.Where(e=>e.Nombre.ToLower().Contains(term)||e.Descripcion.ToLower().Contains(term));
+            var term=request.Query.ToLowerInvariant().Trim();
+            if(!string.IsNullOrWhiteSpace(term))
+                query=query.Where(e=>e.Nombre.ToLower().Contains(term)||e.Descripcion.ToLower().Contains(term));
         }
         if(request.CategoryId is int category) query=query.Where(e=>e.CategoriaId==category);
         if(!string.IsNullOrWhiteSpace(request.City))
-        { var city=request.City.ToLowerInvariant();query=query.Where(e=>e.Ciudad.ToLower()==city); }
+        {
+            var city=request.City.ToLowerInvariant().Trim();
+            if(!string.IsNullOrWhiteSpace(city))
+                query=query.Where(e=>e.Ciudad.ToLower().Equals(city));
+        }
         if(request.From is { } from) {var date=from.UtcDateTime;query=query.Where(e=>e.FechaInicio>=date);}
         if(request.To is { } to) {var date=to.UtcDateTime;query=query.Where(e=>e.FechaInicio<=date);}
         return await Project(query.OrderBy(e=>e.FechaInicio).ThenBy(e=>e.EventoId)
