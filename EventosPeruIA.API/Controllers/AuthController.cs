@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using EventosPeruIA.CORE.Core.DTOs.Auth;
 using EventosPeruIA.CORE.Core.Interfaces.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 namespace EventosPeruIA.API.Controllers
 {
     [ApiController]
@@ -16,6 +17,7 @@ namespace EventosPeruIA.API.Controllers
             _jwtService = jwtService;
         }
         [HttpPost("register")]
+        [EnableRateLimiting("register")]
         public async Task<IActionResult> Register(RegisterRequest request)
         {
             try
