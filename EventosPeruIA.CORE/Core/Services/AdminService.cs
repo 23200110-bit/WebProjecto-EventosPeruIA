@@ -11,10 +11,11 @@ public sealed class AdminService(IAdminRepository repository, TimeProvider clock
         if (estado != null && estado is not ("Activo" or "Bloqueado" or "Inactivo")) throw new ProyectoException(400, "Estado de usuario inválido.");
         return await repository.ListarUsuarios(buscar, estado, pagina, tamano, ct);
     }
-    public async Task<PaginaDTO<EventoAdminDTO>> Eventos(string? buscar, string? estado, int pagina, int tamano, CancellationToken ct)
+    public async Task<PaginaDTO<EventoAdminDTO>> Eventos(string? buscar, string? estado, string? moderacion, int pagina, int tamano, CancellationToken ct)
     {
         if (estado != null && estado is not ("Borrador" or "Publicado" or "Finalizado" or "Cancelado")) throw new ProyectoException(400, "Estado de evento inválido.");
-        return await repository.ListarEventos(buscar, estado, pagina, tamano, ct);
+        if (moderacion != null && moderacion is not ("PendienteRevision" or "Aprobado" or "Rechazado" or "Suspendido" or "Retirado")) throw new ProyectoException(400, "Estado de moderación inválido.");
+        return await repository.ListarEventos(buscar, estado, moderacion, pagina, tamano, ct);
     }
     public async Task EstadoUsuario(int administradorId, int id, CambiarEstadoUsuarioDTO dto, CancellationToken ct)
     {
@@ -35,6 +36,11 @@ public sealed class AdminService(IAdminRepository repository, TimeProvider clock
         Confirmar(dto.Confirmado, dto.Motivo);
         var evento = await repository.Evento(id, ct) ?? throw new ProyectoException(404, "Evento no encontrado.");
         if (evento.Estado is "Cancelado" or "Finalizado") throw new ProyectoException(409, "No se puede moderar un evento cancelado o finalizado.");
+        if (dto.Accion is "Aprobar" or "Rechazar")
+        {
+            await DecidirRevision(administradorId, evento, dto, ct);
+            return;
+        }
         var estado = dto.Accion == "Retirar" ? repository.EstadoRetirado : "Suspendido";
         if (evento.EstadoModeracion == estado) throw new ProyectoException(409, "El evento ya tiene esa moderación.");
         // Respetar los estados admitidos por cada esquema.
@@ -50,6 +56,34 @@ public sealed class AdminService(IAdminRepository repository, TimeProvider clock
         await avisos.AvisarAsync(id, new[] { evento.OrganizadorId },
             $"Tu evento fue {(dto.Accion == "Retirar" ? "retirado" : "suspendido")}",
             $"Un administrador ha {accion} \"{evento.Nombre}\". Motivo: {dto.Motivo.Trim()}", ct: ct);
+    }
+    // Revisión previa: el evento publicado queda en PendienteRevision hasta que un administrador lo aprueba o rechaza.
+    private async Task DecidirRevision(int administradorId, Eventos evento, ModerarEventoDTO dto, CancellationToken ct)
+    {
+        var aprobar = dto.Accion == "Aprobar";
+        var anterior = evento.EstadoModeracion;
+        if (aprobar && anterior is not ("PendienteRevision" or "Rechazado" or "Suspendido"))
+            throw new ProyectoException(409, "Solo se aprueban eventos pendientes, rechazados o suspendidos.");
+        if (!aprobar && anterior != "PendienteRevision")
+            throw new ProyectoException(409, "Solo se pueden rechazar eventos pendientes de revisión.");
+        if (evento.Estado != "Publicado")
+            throw new ProyectoException(409, "El organizador aún no envió este evento a revisión.");
+
+        var nuevo = aprobar ? "Aprobado" : "Rechazado";
+        var auditoria = Auditoria(administradorId, aprobar ? "AprobarEvento" : "RechazarEvento", "Evento", evento.EventoId, dto.Motivo);
+        auditoria.EstadoAnterior = anterior;
+        auditoria.EstadoNuevo = nuevo;
+        await repository.CambiarModeracionEvento(evento.EventoId, nuevo, auditoria, ct);
+
+        var motivo = dto.Motivo.Trim();
+        if (aprobar)
+            await avisos.AvisarAsync(evento.EventoId, new[] { evento.OrganizadorId },
+                $"Tu evento fue aprobado: {evento.Nombre}",
+                $"\"{evento.Nombre}\" ya es visible en EventosPerúIA y está a la venta. Comentario del administrador: {motivo}", ct: ct);
+        else
+            await avisos.AvisarAsync(evento.EventoId, new[] { evento.OrganizadorId },
+                $"Tu evento no fue aprobado: {evento.Nombre}",
+                $"\"{evento.Nombre}\" no fue aprobado. Motivo: {motivo} Puedes editarlo para corregirlo y se enviará de nuevo a revisión.", ct: ct);
     }
     private static void Confirmar(bool confirmado, string motivo)
     {

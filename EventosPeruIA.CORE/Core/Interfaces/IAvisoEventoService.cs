@@ -6,6 +6,9 @@ public interface IAvisoEventoService
     /// <summary>Usuarios con al menos una entrada válida del evento (llamar antes de cancelar, que anula las entradas).</summary>
     Task<List<int>> CompradoresValidosAsync(int eventoId, CancellationToken ct = default);
 
+    /// <summary>Administradores con cuenta activa (reciben los eventos por revisar).</summary>
+    Task<List<int>> AdministradoresActivosAsync(CancellationToken ct = default);
+
     /// <summary>
     /// Avisa a cada usuario (pantalla + correo). Si <paramref name="omitirPantallaSiAvisadosDesde"/> tiene valor,
     /// no duplica la notificación a quien ya recibió una del mismo evento desde esa fecha; el correo sí se envía.

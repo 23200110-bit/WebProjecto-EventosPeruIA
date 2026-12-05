@@ -37,6 +37,8 @@ namespace EventosPeruIA.CORE.Core.DTOs.Eventos
         public int CuposDisponibles { get; set; }
         public bool Agotado { get; set; }
         public long? VersionFila { get; set; }
+        /// <summary>Motivo dado por el administrador si el evento fue rechazado, suspendido o retirado.</summary>
+        public string? MotivoModeracion { get; set; }
     }
 
     public class EventoFiltroQueryDto
