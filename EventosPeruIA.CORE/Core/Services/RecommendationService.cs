@@ -28,6 +28,7 @@ public sealed class RecommendationService(IRecommendationRepository repository) 
         var safeLimit = Math.Clamp(limit, 1, 50);
 
         return events
+            .DistinctBy(evento => evento.EventoId)
             .Select(evento => Score(evento, user, interests,
                 evento.EventosEmbeddings is { Vigente: true } embedding && userVectors.TryGetValue(embedding.ModeloUsado, out var vector) ? vector : null))
             .OrderByDescending(item => item.Score)
@@ -49,35 +50,35 @@ public sealed class RecommendationService(IRecommendationRepository repository) 
         if (interests.Contains(evento.CategoriaId))
         {
             score += 0.45m;
-            reasons.Add("matches your interests");
+            reasons.Add("Coincide con tus intereses");
         }
 
         if (!string.IsNullOrWhiteSpace(user.CiudadUbicacion) &&
             string.Equals(user.CiudadUbicacion, evento.Ciudad, StringComparison.OrdinalIgnoreCase))
         {
             score += 0.20m;
-            reasons.Add("is in your preferred location");
+            reasons.Add("En tu ciudad");
         }
 
         var semanticScore = CosineSimilarity(userVector, evento.EventosEmbeddings?.Vigente == true ? evento.EventosEmbeddings.VectorEmbedding : null);
         if (semanticScore > 0)
         {
             score += semanticScore * 0.25m;
-            reasons.Add("is semantically similar to your activity");
+            reasons.Add("Parecido a eventos que te interesaron");
         }
 
         if (evento.FechaInicio <= DateTime.UtcNow.AddDays(14))
         {
             score += 0.10m;
-            reasons.Add("is happening soon");
+            reasons.Add("Es muy pronto");
         }
 
         if (reasons.Count == 0)
         {
-            reasons.Add("is an upcoming event with availability");
+            reasons.Add("Próximo evento con cupos disponibles");
         }
 
-        return (evento, score, string.Join(", ", reasons));
+        return (evento, score, string.Join(" · ", reasons));
     }
 
     private static RecommendationResponse Map(Eventos evento, decimal score, string reason) => new()
