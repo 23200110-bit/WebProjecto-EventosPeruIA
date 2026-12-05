@@ -17,6 +17,11 @@ public sealed class AvisoEventoService(PostgresContext context, IEmailSender ema
             .Where(x => x.EventoId == eventoId && x.Estado == "Valida")
             .Select(x => x.CompradorId).Distinct().ToListAsync(ct);
 
+    public async Task<List<int>> AdministradoresActivosAsync(CancellationToken ct = default) =>
+        await context.Usuarios.AsNoTracking()
+            .Where(u => u.EsAdministrador && u.Estado == "Activo")
+            .Select(u => u.UsuarioId).ToListAsync(ct);
+
     public async Task AvisarAsync(int? eventoId, IReadOnlyCollection<int> usuarioIds, string titulo, string mensaje,
         DateTime? omitirPantallaSiAvisadosDesde = null, CancellationToken ct = default)
     {

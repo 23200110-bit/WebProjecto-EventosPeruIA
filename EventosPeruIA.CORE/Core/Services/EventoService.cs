@@ -114,14 +114,34 @@ namespace EventosPeruIA.CORE.Core.Services
                 Aforo = dto.Aforo,
                 Precio = dto.Precio,
                 Estado = dto.Publicar ? "Publicado" : "Borrador",
+                // Todo evento nuevo espera la revisión del administrador antes de venderse.
+                EstadoModeracion = "PendienteRevision",
                 FechaCreacion = DateTime.UtcNow,
                 FechaPublicacion = dto.Publicar ? DateTime.UtcNow : null,
                 ImagenUrl = dto.ImagenUrl,
                 NombreLugar = dto.NombreLugar
             };
 
-            return await _eventoRepository.CreateEventoAsync(evento);
+            var nuevoId = await _eventoRepository.CreateEventoAsync(evento);
+            if (dto.Publicar) await AvisarAdministradoresAsync(nuevoId, evento.Nombre, false);
+            return nuevoId;
         }
+
+        // Avisa a los administradores que hay un evento por revisar (pantalla + correo).
+        private async Task AvisarAdministradoresAsync(int eventoId, string nombre, bool reenviado)
+        {
+            var admins = await _avisos.AdministradoresActivosAsync();
+            await _avisos.AvisarAsync(eventoId, admins,
+                reenviado ? $"Evento corregido por revisar: {nombre}" : $"Nuevo evento por revisar: {nombre}",
+                reenviado
+                    ? $"El organizador corrigió \"{nombre}\" tras el rechazo. Revísalo en el panel administrativo (Por revisar)."
+                    : $"\"{nombre}\" fue enviado a revisión. Apruébalo o recházalo en el panel administrativo (Por revisar).");
+        }
+
+        private async Task<string?> MotivoSiAplicaAsync(Eventos e) =>
+            e.EstadoModeracion is "Rechazado" or "Suspendido" or "Retirado"
+                ? await _eventoRepository.UltimoMotivoModeracionAsync(e.EventoId)
+                : null;
 
         public async Task<bool> UpdateEventoAsync(int userId, EventoUpdateDto dto)
         {
@@ -183,10 +203,20 @@ namespace EventosPeruIA.CORE.Core.Services
             existing.NombreLugar = dto.NombreLugar;
             existing.FechaActualizacion = DateTime.UtcNow;
 
+            bool enviarRevision = false, reenviado = false;
             if (dto.Publicar && existing.Estado == "Borrador")
             {
                 existing.Estado = "Publicado";
                 existing.FechaPublicacion = DateTime.UtcNow;
+                // Al publicarse pasa a revisión del administrador.
+                existing.EstadoModeracion = "PendienteRevision";
+                enviarRevision = true;
+            }
+            else if (existing.Estado == "Publicado" && existing.EstadoModeracion == "Rechazado")
+            {
+                // El organizador corrigió un evento rechazado: vuelve a revisión.
+                existing.EstadoModeracion = "PendienteRevision";
+                enviarRevision = reenviado = true;
             }
 
             bool actualizado = await _eventoRepository.UpdateEventoAsync(existing);
@@ -197,6 +227,9 @@ namespace EventosPeruIA.CORE.Core.Services
                 {
                     await _eventoRepository.InactivarEmbeddingsVigentesAsync(existing.EventoId);
                 }
+
+                if (enviarRevision)
+                    await AvisarAdministradoresAsync(existing.EventoId, existing.Nombre, reenviado);
 
                 bool avisarEstado = existing.Estado == "Publicado" && (cambioProgramacion || cambioPrecio);
                 if (avisarEstado)
@@ -284,6 +317,7 @@ namespace EventosPeruIA.CORE.Core.Services
             {
                 int entradasVendidas = await _eventoRepository.CountEntradasActivasAsync(e.EventoId);
                 decimal ingresos = await _eventoRepository.SumIngresosEntradasActivasAsync(e.EventoId);
+                string? motivoModeracion = await MotivoSiAplicaAsync(e);
                 int cuposDisponibles = Math.Max(0, e.Aforo - entradasVendidas);
 
                 resultado.Add(new EventoDetalleDto
@@ -311,6 +345,7 @@ namespace EventosPeruIA.CORE.Core.Services
                     NombreLugar = e.NombreLugar,
                     TicketsVendidos = entradasVendidas,
                     IngresosTotales = ingresos,
+                    MotivoModeracion = motivoModeracion,
                     CuposDisponibles = cuposDisponibles,
                     Agotado = cuposDisponibles == 0
                 });
@@ -327,6 +362,7 @@ namespace EventosPeruIA.CORE.Core.Services
 
             int entradasVendidas = await _eventoRepository.CountEntradasActivasAsync(id);
             int cuposDisponibles = Math.Max(0, e.Aforo - entradasVendidas);
+            string? motivoModeracion = await MotivoSiAplicaAsync(e);
 
             return new EventoDetalleDto
             {
@@ -353,6 +389,7 @@ namespace EventosPeruIA.CORE.Core.Services
                 ImagenUrl = e.ImagenUrl,
                 NombreLugar = e.NombreLugar,
                 TicketsVendidos = entradasVendidas,
+                MotivoModeracion = motivoModeracion,
                 CuposDisponibles = cuposDisponibles,
                 Agotado = cuposDisponibles == 0
             };

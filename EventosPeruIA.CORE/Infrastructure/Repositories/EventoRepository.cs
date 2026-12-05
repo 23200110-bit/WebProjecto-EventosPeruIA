@@ -113,6 +113,16 @@ namespace EventosPeruIA.CORE.Infrastructure.Repositories
                 .SumAsync(e => (decimal?)e.PrecioPagado) ?? 0m;
         }
 
+        /// <summary>Motivo de la última decisión del administrador sobre el evento (para mostrarlo al organizador).</summary>
+        public async Task<string?> UltimoMotivoModeracionAsync(int eventoId)
+        {
+            return await _context.AccionesModeracion.AsNoTracking()
+                .Where(a => a.EntidadTipo == "Evento" && a.EntidadId == eventoId)
+                .OrderByDescending(a => a.FechaHora)
+                .Select(a => a.Motivo)
+                .FirstOrDefaultAsync();
+        }
+
         public async Task InactivarEmbeddingsVigentesAsync(int eventoId)
         {
             var embeddings = await _context

@@ -13,7 +13,7 @@ public sealed class CambiarEstadoUsuarioDTO
 
 public sealed class ModerarEventoDTO
 {
-    [Required, RegularExpression("^(Suspender|Retirar)$")]
+    [Required, RegularExpression("^(Suspender|Retirar|Aprobar|Rechazar)$")]
     public string Accion { get; set; } = "";
     [Required, StringLength(300, MinimumLength = 3)]
     public string Motivo { get; set; } = "";
@@ -21,7 +21,9 @@ public sealed class ModerarEventoDTO
 }
 
 public record UsuarioAdminDTO(int UsuarioId, string Nombres, string Apellidos, string Correo, string Estado, bool EsAdministrador);
-public record EventoAdminDTO(int EventoId, int OrganizadorId, string Nombre, string Estado, string EstadoModeracion);
+public record EventoAdminDTO(int EventoId, int OrganizadorId, string Nombre, string Estado, string EstadoModeracion,
+    string OrganizadorNombre = "", string Descripcion = "", DateTime? FechaInicio = null, string Ciudad = "",
+    string Direccion = "", decimal Precio = 0, string? ImagenUrl = null);
 public record AsistenteDTO(Guid EntradaId, string? CodigoCorto, int CompradorId, string Nombre, string Correo, string Estado, bool CheckInRealizado, DateTime? FechaCheckIn);
 public record AsistentesResponseDTO(int EventoId, int EntradasVendidas, int CheckInsRealizados, int Validas, int Utilizadas, int Anuladas, int TotalResultados, int Pagina, int TamanoPagina, IReadOnlyList<AsistenteDTO> Asistentes);
 public record PaginaDTO<T>(int Total, int Pagina, int TamanoPagina, IReadOnlyList<T> Resultados);
